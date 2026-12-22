@@ -9,6 +9,10 @@ Tanager Open Data Competition · three open scenes · methods and full results i
 [METHODS.md](METHODS.md) · code and data at
 [github.com/cjt31415/tanager-subpixel](https://github.com/cjt31415/tanager-subpixel)
 
+> **Correction, 2026-12-22.** Two numbers in this document were wrong as submitted: "within
+> 13 %" should read 23 %, and "275 km" should read 468 km (all years) or 111 km (since
+> 2023). See the [Correction](#correction-2026-12-22) at the end and [METHODS.md §8](METHODS.md). The text below is as submitted.
+
 ---
 
 ## Project Summary
@@ -173,3 +177,23 @@ which one was added on revision.
 *Data: Planet Tanager open scenes (CC-BY-4.0); NASA PACE OCI L2 (AOP, BGC); Copernicus
 Marine OCEANCOLOUR_GLO_BGC_L3_MY_009_103; the BGC-Argo global index; NOAA GLERL/CIGLR
 station positions after Boegehold et al. 2023, ESSD 15:3853.*
+
+## Correction, 2026-12-22
+
+Two numbers above were wrong as submitted on 2026-08-29. The text is left as written;
+[METHODS.md §8](METHODS.md) has the tables and the reasons. `MEMO.pdf` is the document as
+submitted and is not re-rendered.
+
+- **Validation against OLCI.** "To within **13 %** at Lake Ontario (9 % at 560 nm), and
+  44–80 % high at the two hazier scenes" should read **23 %** (14 % at 560 nm) and
+  **76–105 % high**. The statistic behind the submitted figures was a regression slope,
+  which is the spread ratio multiplied by the correlation and so reads low. The gate it
+  feeds still passes (×2.05 against a bar of ×2.5), and the headline, a fraction of
+  variance, does not move.
+- **Distance from the open scenes to the float boxes.** "None of the 153 open Tanager
+  scenes lies within 275 km of a dense BGC-Argo box" (also in *Where Tanager should go
+  next* and the figure caption) should read: **no open scene lies within 468 km of any
+  box holding 15 or more floats over all years, or within 111 km of any box holding 6 or
+  more floats since 2023.** The 275 km was a minimum over ten listed boxes, several of
+  them tied with hundreds of unlisted ones; it depended on the order ties were broken in.
+  The 645 km to the Ligurian Sea box and the Lake Erie result stand.

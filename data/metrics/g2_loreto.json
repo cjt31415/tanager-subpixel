@@ -20,7 +20,7 @@
           "n": 685,
           "correlation": 0.5837670861184684,
           "slope_tanager_on_olci": 1.0278641762726979,
-          "spread_factor": 1.0278641762726979,
+          "spread_factor": 1.760743491423889,
           "sd_tanager": 0.0018951292970338445,
           "sd_olci": 0.0010763233294710517
         },
@@ -28,7 +28,7 @@
           "n": 685,
           "correlation": 0.8079919284104699,
           "slope_tanager_on_olci": 1.4942333308029527,
-          "spread_factor": 1.4942333308029527,
+          "spread_factor": 1.8493171152341392,
           "sd_tanager": 0.003182426218804463,
           "sd_olci": 0.0017208656063303351
         },
@@ -36,7 +36,7 @@
           "n": 685,
           "correlation": 0.8207826412827142,
           "slope_tanager_on_olci": 1.4419545524881776,
-          "spread_factor": 1.4419545524881776,
+          "spread_factor": 1.7568044456532437,
           "sd_tanager": 0.002767417151723188,
           "sd_olci": 0.0015752562321722507
         }
@@ -46,7 +46,7 @@
         "560"
       ],
       "worst_gated_correlation": 0.8079919284104699,
-      "worst_gated_spread_factor": 1.4942333308029527,
+      "worst_gated_spread_factor": 1.8493171152341392,
       "n_usable_pixels": 690
     }
   },

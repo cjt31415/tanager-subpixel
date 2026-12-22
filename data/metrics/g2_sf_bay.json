@@ -20,7 +20,7 @@
           "n": 205,
           "correlation": 0.6715036302048292,
           "slope_tanager_on_olci": 0.9509378758380813,
-          "spread_factor": 0.9509378758380813,
+          "spread_factor": 1.4161320990361281,
           "sd_tanager": 0.002824232708740393,
           "sd_olci": 0.001994328573346138
         },
@@ -28,7 +28,7 @@
           "n": 205,
           "correlation": 0.8154293113795373,
           "slope_tanager_on_olci": 1.530839251496524,
-          "spread_factor": 1.530839251496524,
+          "spread_factor": 1.87734140686335,
           "sd_tanager": 0.004462954442001682,
           "sd_olci": 0.0023772737476974726
         },
@@ -36,7 +36,7 @@
           "n": 205,
           "correlation": 0.8783420033124036,
           "slope_tanager_on_olci": 1.7964578969849356,
-          "spread_factor": 1.7964578969849356,
+          "spread_factor": 2.045282890082038,
           "sd_tanager": 0.006128322787161212,
           "sd_olci": 0.0029963203705847263
         }
@@ -46,7 +46,7 @@
         "560"
       ],
       "worst_gated_correlation": 0.8154293113795373,
-      "worst_gated_spread_factor": 1.7964578969849356,
+      "worst_gated_spread_factor": 2.045282890082038,
       "n_usable_pixels": 279
     }
   },

@@ -8,6 +8,10 @@ Every number below is reproducible from this repository; see the README. The gat
 is `data/metrics/verdicts.csv` and the statistics are `data/metrics/h_results.json` and
 `data/metrics/variance_split.json`.
 
+> **Correction, 2026-12-22.** "Within 13 %" in §2 and §5 was wrong as submitted and should
+> read 23 %; the memo's "275 km" is corrected here too. See
+> [§8](#8-correction-2026-12-22). The text below is as submitted.
+
 ---
 
 ## 1. How the measurement is made
@@ -233,3 +237,95 @@ space; the wavelengths live in an attribute rather than a coordinate; the georef
 hides in a `StructMetadata.0` text blob and the grid is corner-registered (half a pixel,
 silently, if missed); and fill is −9999 on the floats but 255 on the `uint8` flags. MIT
 licensed, 24 tests, no network required to run them.
+
+## 8. Correction, 2026-12-22
+
+Two numbers in this document and the memo were wrong as submitted on 2026-08-29. Both were
+found in an internal audit and recomputed from the data in this repository. The text above
+is left as written; this section is the correction. `MEMO.pdf` is the document as
+submitted and is not re-rendered.
+
+### 8.1 The V2 spread factor was a regression slope, not a spread ratio
+
+§2 introduces a second statistic because "a correlation cannot license a claim about
+variance", and calls it "the factor by which Tanager over- or under-states OLCI's spatial
+variability". What the pipeline computed was the ordinary-least-squares slope of Tanager
+on OLCI, and a slope is the correlation multiplied by the ratio of the two standard
+deviations. The statistic added to escape the correlation was scaled by it, and read low
+in every scene and band. The ratio of standard deviations is the quantity the sentence
+describes, and `pipeline/aggregate.py` now reports it as `spread_factor` (the slope is
+still written, as `slope_tanager_on_olci`).
+
+| scene | band | correlation | as submitted (regression slope) | corrected (SD ratio) |
+|---|---|---|---|---|
+| Lake Ontario | 443 nm | 0.78 | ×0.90 | ×1.16 |
+| Lake Ontario | 490 nm | 0.92 | ×1.13 | ×1.23 |
+| Lake Ontario | 560 nm | 0.95 | ×1.09 | ×1.14 |
+| Loreto | 443 nm | 0.58 | ×1.03 | ×1.76 |
+| Loreto | 490 nm | 0.81 | ×1.49 | ×1.85 |
+| Loreto | 560 nm | 0.82 | ×1.44 | ×1.76 |
+| San Francisco Bay | 443 nm | 0.67 | ×0.95 | ×1.42 |
+| San Francisco Bay | 490 nm | 0.82 | ×1.53 | ×1.88 |
+| San Francisco Bay | 560 nm | 0.88 | ×1.80 | ×2.05 |
+
+Source: `data/metrics/g2_<scene>.json`, from `data/<scene>_olci_agg.parquet`;
+`python pipeline/aggregate.py --verify-only-gate` regenerates them.
+
+- §2, "to within **13 %** at Lake Ontario (×1.13 at 490 nm, ×1.09 at 560 nm)" should read
+  **23 %** (×1.23, ×1.14).
+- §2, "44–80 % high at Loreto and San Francisco Bay" should read **76–105 % high**.
+- §5, "reproduces OLCI's spread to within 13 %" should read 23 %.
+- MEMO, "to within **13 %** at Lake Ontario (9 % at 560 nm), and 44–80 % high" should
+  read 23 % (14 % at 560 nm), and 76–105 % high.
+- At 443 nm the direction changes, not only the size: the slope put Tanager 10 % *under*
+  OLCI at Lake Ontario, and the ratio puts it 16 % over.
+
+**What does not change.** Gate V2 still passes: the worst gated band is ×2.05 against a
+bar of ×2.5, where the ledger said ×1.80. The headline is a *fraction* of variance and the
+filter statistic is a coefficient of variation, and no overall scale factor moves either.
+What is weaker is the license itself. Tanager's between-pixel spread is about a quarter
+wider than OLCI's at the cleanest scene and about double at the haziest, and the margin
+under the bar is 0.45, not 0.70.
+
+**One caution on the corrected number.** The SD ratio is not noise-free. Tanager's own
+noise in a coarse-pixel mean widens its side of the ratio, so read ×1.23 as an upper bound
+on how far Tanager overstates the water's variability at Lake Ontario, and the slope as a
+value pulled below it by everything the two sensors do not share.
+
+### 8.2 "No open scene within 275 km" was a property of the sort order
+
+The 275 km was the smallest nearest-scene distance over the ten boxes the ranking listed
+for floats present since 2023. In that window the sixth to tenth boxes hold 6 floats each,
+and 967 box placements hold at least 6. Which five of them are listed is decided by how
+the sort breaks ties, not by the floats: the same afternoon the number was submitted, a
+one-line change that made the sort deterministic had moved it from 116 km to 275 km.
+
+The claim as worded ("no open scene lies within X km of a dense box") needs the minimum
+over every placement at least as dense as the boxes listed. `pipeline/tasking.py` now
+computes that (`order_free_floor` in `data/metrics/g4_tasking.json`), and no ordering can
+move it:
+
+| float window | sparsest of the ten listed boxes | placements at least that dense | nearest open scene, ten listed boxes | nearest open scene, any such placement |
+|---|---|---|---|---|
+| all years | 15 floats | 1,373 | 512 km | **468 km** |
+| since 2023 | 6 floats | 967 | 275 km | **111 km** |
+
+Distances are box center to scene center. The nearest case since 2023 is a 6-float
+placement in the southern Adriatic (17.9 °E, 41.4 °N), 111 km from the open scene near
+Taranto; 61 of the 967 placements are closer to a scene than 275 km.
+
+- MEMO, "none of the 153 open Tanager scenes lies within 275 km of a dense BGC-Argo box",
+  "no open scene lies within 275 km of any of the top float boxes", and the caption of
+  the tasking figure; README, "none is within 275 km of any top box": should read **no
+  open scene lies within 468 km of any box holding 15 or more floats over all years, or
+  within 111 km of any box holding 6 or more floats since 2023.**
+- `data/figures/f4_tasking.png` is regenerated with the all-years figure in its subtitle;
+  it draws the all-years boxes, and nothing else in it changed.
+
+**What does not change.** The Ligurian Sea box and its 645 km (635–645 km over the four
+placements that tie for densest), the Lake Erie result, and `data/tasking_boxes.parquet`,
+which is identical to the file submitted. The argument survives at a smaller number: 111 km
+is more than four Tanager footprints, so no open scene contains a float box as dense as
+any listed.
+
+This correction covers these two statistics. It is not a re-review of the whole study.

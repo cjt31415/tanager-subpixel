@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -105,18 +106,32 @@ def _inside(df: pd.DataFrame, lon_west: float, lat_min: float, lon_east: float,
     return df[in_lat & ((lon >= lon_west) | (lon <= lon_east))]
 
 
-def top_boxes(df: pd.DataFrame, *, box_deg: tuple[float, float], top_n: int = 5,
-              min_separation_deg: float = 10.0, cell_deg: float = 0.1,
-              lon_col: str = "LONGITUDE", lat_col: str = "LATITUDE",
-              id_col: str = "PLATFORM_NUMBER",
-              bounds: tuple[float, float, float, float] = WORLD_BOUNDS) -> pd.DataFrame:
-    """The ``top_n`` fixed-size boxes holding the most distinct ``id_col`` values.
+@dataclass(frozen=True)
+class WindowGrid:
+    """Distinct-id count for *every* placement of one box on the search grid.
+
+    ``score[anchor_y, anchor_x]`` is the count for the box whose south-west corner is that
+    cell. :func:`top_boxes` lists a handful of these; a claim about "any box this dense"
+    has to be made over the whole array, because which of several equally scoring
+    placements gets listed is a property of the sort (see :func:`positions_at_or_above`).
+    """
+
+    score: np.ndarray
+    lon_min: float
+    lat_min: float
+    cell_deg: float
+    box_deg: tuple[float, float]
+    wrap_lon: bool
+
+
+def window_grid(df: pd.DataFrame, *, box_deg: tuple[float, float], cell_deg: float = 0.1,
+                lon_col: str = "LONGITUDE", lat_col: str = "LATITUDE",
+                id_col: str = "PLATFORM_NUMBER",
+                bounds: tuple[float, float, float, float] = WORLD_BOUNDS) -> WindowGrid:
+    """Score every box placement by distinct ``id_col`` values. The slow half of the search.
 
     ``box_deg`` is ``(lon_extent, lat_extent)`` and must be a whole multiple of
-    ``cell_deg``. ``min_separation_deg`` is a floor on how far apart two reported boxes'
-    anchors can be — suppressing only overlap returns four tilings of the same blob.
-    Returns one row per box, ranked by ``n_ids`` descending, with columns ``rank,
-    lon_west, lon_east, lat_min, lat_max, wraps, n_points, n_ids, area_km2``.
+    ``cell_deg``.
     """
     lon_extent, lat_extent = box_deg
     for name, extent in (("lon", lon_extent), ("lat", lat_extent)):
@@ -140,6 +155,57 @@ def top_boxes(df: pd.DataFrame, *, box_deg: tuple[float, float], top_n: int = 5,
     id_codes = pd.factorize(df[id_col])[0]
     score = _distinct_id_windows(cell_y, cell_x, id_codes, n_anchor_y=n_anchor_y,
                                  n_lon=n_lon, win_y=win_y, win_x=win_x, wrap_lon=wrap_lon)
+    return WindowGrid(score=score, lon_min=lon_min, lat_min=lat_min, cell_deg=cell_deg,
+                      box_deg=box_deg, wrap_lon=wrap_lon)
+
+
+def positions_at_or_above(grid: WindowGrid, min_score: int) -> pd.DataFrame:
+    """Center and score of every box placement holding at least ``min_score`` ids.
+
+    This is the order-free companion to :func:`top_boxes`. Scores are small integers, so
+    ties are the rule: in the since-2023 window, 967 placements hold at least the 6 floats
+    the tenth listed box holds. Any statistic meant to describe "a box this dense" is
+    taken over these rows, not over the ten that the tie-break happened to list.
+    """
+    anchor_y, anchor_x = np.nonzero(grid.score >= min_score)
+    lon_center = grid.lon_min + anchor_x * grid.cell_deg + grid.box_deg[0] / 2
+    if grid.wrap_lon:
+        lon_center = np.where(lon_center > 180.0, lon_center - 360.0, lon_center)
+    lat_center = grid.lat_min + anchor_y * grid.cell_deg + grid.box_deg[1] / 2
+    return pd.DataFrame({"lon_center": np.round(lon_center, 4),
+                         "lat_center": np.round(lat_center, 4),
+                         "n_ids": grid.score[anchor_y, anchor_x]})
+
+
+def top_boxes(df: pd.DataFrame, *, box_deg: tuple[float, float], top_n: int = 5,
+              min_separation_deg: float = 10.0, cell_deg: float = 0.1,
+              lon_col: str = "LONGITUDE", lat_col: str = "LATITUDE",
+              id_col: str = "PLATFORM_NUMBER",
+              bounds: tuple[float, float, float, float] = WORLD_BOUNDS,
+              grid: WindowGrid | None = None) -> pd.DataFrame:
+    """The ``top_n`` fixed-size boxes holding the most distinct ``id_col`` values.
+
+    ``box_deg`` is ``(lon_extent, lat_extent)`` and must be a whole multiple of
+    ``cell_deg``. ``min_separation_deg`` is a floor on how far apart two reported boxes'
+    anchors can be — suppressing only overlap returns four tilings of the same blob.
+    Returns one row per box, ranked by ``n_ids`` descending, with columns ``rank,
+    lon_west, lon_east, lat_min, lat_max, wraps, n_points, n_ids, area_km2,
+    window_score``. Pass ``grid`` (from :func:`window_grid` on the same ``df`` and
+    geometry) to reuse a score array already computed.
+
+    **The list is one of many equally good lists.** Boxes that tie on score are taken in
+    flat-index order, so a minimum or maximum over the returned rows is a property of
+    that order, not of the floats. Use :func:`positions_at_or_above` with the lowest
+    ``window_score`` returned here for anything of the form "no box this dense is ...".
+    """
+    if grid is None:
+        grid = window_grid(df, box_deg=box_deg, cell_deg=cell_deg, lon_col=lon_col,
+                           lat_col=lat_col, id_col=id_col, bounds=bounds)
+    score = grid.score
+    lon_extent, lat_extent = box_deg
+    lon_min, lat_min = grid.lon_min, grid.lat_min
+    wrap_lon = grid.wrap_lon
+    n_lon = score.shape[1]
 
     separation = int(round(min_separation_deg / cell_deg))
     chosen: list[tuple[int, int]] = []
@@ -172,6 +238,7 @@ def top_boxes(df: pd.DataFrame, *, box_deg: tuple[float, float], top_n: int = 5,
             "wraps": west > east,
             "n_points": int(len(inside)), "n_ids": int(inside[id_col].nunique()),
             "area_km2": round(box_area_km2(west, south, east, north), 1),
+            "window_score": int(score[anchor_y, anchor_x]),
         })
     if len(rows) < top_n:
         logger.warning("top_boxes: asked for %d boxes, found %d — either the points are "

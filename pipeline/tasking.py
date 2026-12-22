@@ -42,7 +42,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from _geo import haversine_km, top_boxes
+from _geo import WindowGrid, haversine_km, positions_at_or_above, top_boxes, window_grid
 from _scenes import ERIE_INSITU, OUT_DIR, PROJECT_ROOT, SCENE_INVENTORY
 from _verdicts import configure_stage_logging, upsert_verdict, verdict_row
 
@@ -144,14 +144,23 @@ def describe_boxes(boxes: pd.DataFrame, index: pd.DataFrame,
     return pd.concat([boxes.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
 
 
-def rank(index: pd.DataFrame, config: StageConfig, metric: str,
-         window: str) -> pd.DataFrame:
-    """Top boxes by one metric over one time window, described and labelled."""
-    subset = index if window == "all" else index[index["TIME"] >= pd.Timestamp(
-        config.recent_since, tz="UTC")]
+def window_subset(index: pd.DataFrame, config: StageConfig, window: str) -> pd.DataFrame:
+    """The profiles one time window ranks on: everything, or since ``recent_since``."""
+    if window == "all":
+        return index
+    return index[index["TIME"] >= pd.Timestamp(config.recent_since, tz="UTC")]
+
+
+def rank(index: pd.DataFrame, subset: pd.DataFrame, grid: WindowGrid, config: StageConfig,
+         metric: str, window: str) -> pd.DataFrame:
+    """Top boxes by one metric over one time window, described and labelled.
+
+    ``subset`` is ``index`` cut to the window and ``grid`` its score array, both made once
+    per window by the caller so the two metrics and the order-free floor share them.
+    """
     boxes = top_boxes(subset, box_deg=config.box_deg, top_n=config.top_n,
                       min_separation_deg=config.min_separation_deg,
-                      cell_deg=config.cell_deg)
+                      cell_deg=config.cell_deg, grid=grid)
     # top_boxes ranks on distinct ids; re-rank on profiles when that is what was asked,
     # so both readings come from the same candidate placement.
     if metric == "profiles":
@@ -176,6 +185,48 @@ def nearest_open_scene(lon: float, lat: float, scenes: pd.DataFrame) -> dict:
     return {"nearest_scene_id": scenes.iloc[closest]["id"],
             "nearest_scene_km": float(distance[closest]),
             "nearest_scene_place": scenes.iloc[closest]["loc"]}
+
+
+def order_free_floor(grid: WindowGrid, min_floats: int, scenes: pd.DataFrame,
+                     listed_minimum_km: float) -> dict:
+    """Nearest open scene to *any* box placement holding at least ``min_floats`` floats.
+
+    The number a sentence of the form "no open scene lies within X km of a dense float
+    box" has to be. The listed top boxes cannot supply it: float counts are small integers,
+    hundreds of placements tie with the last few listed, and which of them the list holds
+    is decided by the sort's tie-break. The submission's "275 km" was the minimum over the
+    listed ten; one line of sort code had moved it from 116 km the same afternoon
+    (2026-08-29). This is the minimum over every placement at least as dense as the
+    sparsest listed box, so no ordering can move it.
+
+    Distances are box center to scene center, as in :func:`nearest_open_scene`; a scene is
+    ~26 km across, so the gap to a scene's *edge* is up to half a footprint smaller.
+    ``listed_minimum_km`` is the minimum over the listed boxes, recorded beside the count
+    of placements that beat it so the size of the tie-break effect stays visible.
+    """
+    positions = positions_at_or_above(grid, min_floats)
+    distance = haversine_km(positions["lat_center"].to_numpy()[:, None],
+                            positions["lon_center"].to_numpy()[:, None],
+                            scenes["lat_centre"].to_numpy()[None, :],
+                            scenes["lon_centre"].to_numpy()[None, :])
+    nearest_km = distance.min(axis=1)
+    closest = int(np.argmin(nearest_km))
+    scene = scenes.iloc[int(np.argmin(distance[closest]))]
+    return {
+        "min_floats": int(min_floats),
+        "n_positions": int(len(positions)),
+        "nearest_scene_km": float(nearest_km[closest]),
+        "lon_center": float(positions["lon_center"].iloc[closest]),
+        "lat_center": float(positions["lat_center"].iloc[closest]),
+        "n_floats_there": int(positions["n_ids"].iloc[closest]),
+        "nearest_scene_id": scene["id"],
+        "nearest_scene_place": scene["loc"],
+        "listed_minimum_km": float(listed_minimum_km),
+        # A listed box is itself one of the placements; the margin keeps it from counting
+        # as closer than itself on a last-digit difference between numpy builds.
+        "n_positions_closer_than_listed_minimum": int(
+            (nearest_km < listed_minimum_km - 1e-6).sum()),
+    }
 
 
 def scene_centres() -> pd.DataFrame:
@@ -263,9 +314,12 @@ def main(out_dir: Path = OUT_DIR, top_n: int = 10, log_level: str = "info") -> i
                 index["TIME"].min().date(), index["TIME"].max().date(), len(scenes))
 
     tables = []
+    grids = {}
     for window in ("all", "recent"):
+        subset = window_subset(index, config, window)
+        grids[window] = window_grid(subset, box_deg=config.box_deg, cell_deg=config.cell_deg)
         for metric in ("floats", "profiles"):
-            table = rank(index, config, metric, window)
+            table = rank(index, subset, grids[window], config, metric, window)
             tables.append(table)
             top = table.iloc[0]
             logger.info("%s / %s: top box %.2f..%.2f E, %.2f..%.2f N — %d floats, "
@@ -278,6 +332,21 @@ def main(out_dir: Path = OUT_DIR, top_n: int = 10, log_level: str = "info") -> i
                for _, row in ocean.iterrows()]
     nearest = pd.DataFrame([nearest_open_scene(lon, lat, scenes) for lon, lat in centres])
     ocean = pd.concat([ocean, nearest], axis=1)
+
+    # The floor that no tie-break can move, per window: every placement at least as dense
+    # as the sparsest listed box. window_score is the search's own count and is what the
+    # threshold must be read from; it is not part of the shipped table.
+    floors = {}
+    for window, grid in grids.items():
+        listed = ocean[(ocean["metric"] == "floats") & (ocean["window"] == window)]
+        floors[window] = order_free_floor(grid, int(listed["window_score"].min()), scenes,
+                                          float(listed["nearest_scene_km"].min()))
+        logger.info("%s: nearest open scene to any of %d placements with >= %d floats is "
+                    "%.1f km (listed boxes: %.1f km; %d placements closer than that)",
+                    window, floors[window]["n_positions"], floors[window]["min_floats"],
+                    floors[window]["nearest_scene_km"], floors[window]["listed_minimum_km"],
+                    floors[window]["n_positions_closer_than_listed_minimum"])
+    ocean = ocean.drop(columns=["window_score"])
 
     erie, erie_ledger = erie_box(config, scenes)
     combined = pd.concat([ocean, erie], ignore_index=True)
@@ -298,7 +367,10 @@ def main(out_dir: Path = OUT_DIR, top_n: int = 10, log_level: str = "info") -> i
             "nearest_open_scene_km": float(headline["nearest_scene_km"]),
             "nearest_open_scene_place": headline["nearest_scene_place"],
         },
+        # A property of the listed boxes only, kept because the submission quoted it. It
+        # moves with the tie-break (116 -> 275 km on 2026-08-29); quote order_free_floor.
         "min_nearest_scene_km_over_all_ocean_boxes": float(ocean["nearest_scene_km"].min()),
+        "order_free_floor": floors,
         "erie": erie_ledger,
     }
     (metrics_dir / "g4_tasking.json").write_text(json.dumps(ledger, indent=2, default=str))

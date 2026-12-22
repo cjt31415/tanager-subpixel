@@ -29,6 +29,9 @@ The satellite-to-float join this bears on is an active one — see
 chlorophyll profiles, and the [GO-BGC Float Data and Science
 Workshop](https://www.go-bgc.org/event/go-bgc-float-data-and-science-workshop).
 
+> **Correction, 2026-12-22.** In the third point above, "none is within 275 km of any top
+> box" is wrong as submitted; see [Correction](#correction-2026-12-22) below.
+
 ## What is in here
 
 ```
@@ -110,6 +113,22 @@ variance was silently regressing surface reflectance against Rrs. Nothing downst
 noticed, because every statistic here is a coefficient of variation or a correlation and
 both are scale-free. That is why the pipeline now calls the library rather than
 reimplementing it.
+
+## Correction, 2026-12-22
+
+Two numbers in the submission were wrong: Tanager reproduces OLCI's spatial variability at
+Lake Ontario to within **23 %**, not 13 %, and the nearest open scene to a dense float box
+is **468 km** away for boxes holding 15 or more floats over all years and **111 km** for
+boxes holding 6 or more since 2023, not 275 km. The headline variance fractions, the gate
+verdicts and the Lake Erie result are unchanged. Tables and reasons are in
+[METHODS.md §8](METHODS.md); `MEMO.pdf` is the document as submitted.
+
+What changed in the repository: `pipeline/aggregate.py` reports the ratio of standard
+deviations as `spread_factor` (it was a regression slope); `pipeline/tasking.py` and
+`pipeline/_geo.py` add `order_free_floor`, the nearest scene over every box placement at
+least as dense as those listed; `data/metrics/g2_*.json`, `g4_tasking.json`,
+`verdicts.csv` and `data/figures/f4_tasking.png` are regenerated from them.
+`data/tasking_boxes.parquet` and every other data file are as submitted.
 
 ## Data and licenses
 

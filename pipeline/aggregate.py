@@ -25,8 +25,8 @@
     licensed. If they do not, nothing downstream is.
 
     That comparison is two numbers, not one: a correlation, which says the two see the
-    same pattern, and a regression slope, which says whether they see the same *amount*
-    of it. Correlation alone is scale-invariant and would pass a Tanager field with ten
+    same pattern, and the ratio of their standard deviations, which says whether they see
+    the same *amount* of it. Correlation alone is scale-invariant and would pass a Tanager field with ten
     times OLCI's spread — see :func:`check_v2`.
 
     Assignment is nearest-center (a Voronoi partition) via a KD-tree in the scene's UTM
@@ -281,9 +281,18 @@ def check_v2(frame: pd.DataFrame, sensor: str) -> dict:
     Two statistics, because one of them is not enough. The **correlation** says the two
     instruments see the same pattern. It is scale-invariant, so it would read 1.0 on a
     Tanager field with ten times OLCI's spread — and the whole experiment is a claim
-    about spread. So the **regression slope** is reported alongside it. Both sides are
-    Rrs in sr^-1 (see :data:`V2_PARITY_SLOPE`), so agreement means a slope of 1 and the
-    slope is directly the factor by which Tanager overstates OLCI's 300 m variability.
+    about spread. So the **spread factor**, sd(Tanager) / sd(OLCI), is reported alongside
+    it. Both sides are Rrs in sr^-1 (see :data:`V2_PARITY_SLOPE`), so agreement is a
+    factor of 1.
+
+    Until 2026-12-22 the spread factor was the regression slope of Tanager on OLCI. An
+    ordinary-least-squares slope is correlation x sd(Tanager) / sd(OLCI): the statistic
+    brought in because a correlation cannot speak to spread was itself scaled by that
+    correlation, and read low everywhere (Lake Ontario 490 nm: slope 1.13, SD ratio 1.23;
+    at 443 nm the slope said 10 % *under* and the ratio says 16 % over). The slope is
+    still written, as ``slope_tanager_on_olci``, and nothing gates on it. The SD ratio is
+    not noise-free either: Tanager's own noise in a coarse-pixel mean widens its side, so
+    read it as an upper bound on how much Tanager overstates the water's variability.
 
     Every band is reported. The gate binds only on :data:`V2_GATED_BANDS`, the pair the
     primary 560/490 ratio is built from.
@@ -315,7 +324,8 @@ def check_v2(frame: pd.DataFrame, sensor: str) -> dict:
             "n": int(len(pair)),
             "correlation": float(pair[tanager_column].corr(pair[column])),
             "slope_tanager_on_olci": slope,
-            "spread_factor": slope / V2_PARITY_SLOPE,
+            "spread_factor": (float(tanager_values.std() / coarse_values.std())
+                              if coarse_values.std() > 0 else float("nan")),
             "sd_tanager": float(tanager_values.std()),
             "sd_olci": float(coarse_values.std()),
         }
@@ -403,7 +413,7 @@ def write_v2_verdict(ledgers: dict, metrics_dir: Path) -> None:
         for key, entry in assessed.items())
     upsert_verdict(metrics_dir, [verdict_row(
         "V2 Tanager reproduces OLCI's variability at the scale OLCI can see",
-        "per band: correlation, and regression slope (Tanager's spread as a factor of "
+        "per band: correlation, and SD ratio (Tanager's spread as a factor of "
         "OLCI's, both in sr-1) — worst gated band, worst scene",
         f"r {worst_correlation:.3f}; spread x{worst_spread:.2f}"
         if correlations else "not computed",
@@ -412,8 +422,10 @@ def write_v2_verdict(ledgers: dict, metrics_dir: Path) -> None:
         (f"{per_band}. Gated on {'/'.join(V2_GATED_BANDS)} nm, the bands the 560/490 "
          "ratio is built from; 443 nm is reported but not gated. Planet ships surface "
          "reflectance, which tanager_io.to_rrs divides by pi, so both sides are Rrs in "
-         "sr-1 and parity is a slope of 1. The spread statistic was added on revision: "
-         "correlation is scale-invariant and cannot license a claim about variance."))])
+         "sr-1 and parity is a factor of 1. The spread statistic was added on revision: "
+         "correlation is scale-invariant and cannot license a claim about variance. "
+         "Corrected 2026-12-22: the factor is sd(Tanager)/sd(OLCI); as submitted it was "
+         "the regression slope, which is that ratio times the correlation."))])
     if correlations and not passed:
         raise RuntimeError(
             f"V2 failed: worst gated correlation {worst_correlation:.3f} "

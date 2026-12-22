@@ -19,6 +19,32 @@
     "nearest_open_scene_place": "Kleingartach, Eppingen, Verwaltungsgemeinschaft Eppingen, Landkreis Heilbronn, Baden-W\u00fcrttemberg, Germany"
   },
   "min_nearest_scene_km_over_all_ocean_boxes": 275.17768050124636,
+  "order_free_floor": {
+    "all": {
+      "min_floats": 15,
+      "n_positions": 1373,
+      "nearest_scene_km": 467.70183922702813,
+      "lon_center": 31.65,
+      "lat_center": 41.75,
+      "n_floats_there": 15,
+      "nearest_scene_id": "20250608_091605_90_4001",
+      "nearest_scene_place": "\u00c7umra, Konya, Central Anatolia Region, 42500, Turkey",
+      "listed_minimum_km": 511.67623477722105,
+      "n_positions_closer_than_listed_minimum": 81
+    },
+    "recent": {
+      "min_floats": 6,
+      "n_positions": 967,
+      "nearest_scene_km": 111.13368968940695,
+      "lon_center": 17.9,
+      "lat_center": 41.4,
+      "n_floats_there": 6,
+      "nearest_scene_id": "20250430_101724_87_4001",
+      "nearest_scene_place": "Massafra, Taranto, Apulia, 74016, Italy",
+      "listed_minimum_km": 275.17768050124636,
+      "n_positions_closer_than_listed_minimum": 61
+    }
+  },
   "erie": {
     "centre": [
       -83.28,

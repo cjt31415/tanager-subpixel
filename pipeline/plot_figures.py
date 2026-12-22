@@ -445,9 +445,13 @@ def figure_tasking(config: StageConfig) -> Path:
 
     figure.text(0.02, 0.955, "Where a Tanager scene would buy the most", fontsize=12.5,
                 color=INK, ha="left", va="top")
+    # The order-free floor for the window drawn here (all years), not the minimum over the
+    # listed boxes: that one moves with the sort's tie-break (see tasking.order_free_floor).
+    floor = ledger["order_free_floor"]["all"]
     figure.text(0.02, 0.905, "Marker area is distinct BGC-Argo floats inside one Tanager "
                 f"footprint (0.30° × 0.20°). No open scene lies within "
-                f"{ledger['min_nearest_scene_km_over_all_ocean_boxes']:.0f} km of any of them.",
+                f"{floor['nearest_scene_km']:.0f} km of any box holding "
+                f"{floor['min_floats']} or more floats.",
                 fontsize=8.5, color=INK_SECONDARY, ha="left", va="top")
     axes.legend(loc="upper center", bbox_to_anchor=(0.5, -0.02), fontsize=8.5,
                 labelcolor=INK_SECONDARY, ncols=3, columnspacing=2.2)
